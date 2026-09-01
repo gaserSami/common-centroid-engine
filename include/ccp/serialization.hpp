@@ -3,66 +3,40 @@
 #include "ccp/model.hpp"
 
 #include <memory>
-#include <ostream>
+#include <string>
 
 namespace ccp {
 
-class PlacementSerializer {
+class Serializer {
 public:
-    explicit PlacementSerializer(bool includeDetails) noexcept;
-    virtual ~PlacementSerializer() = default;
+    virtual ~Serializer() = default;
 
-    virtual void beginDocument(std::ostream& output) = 0;
-    virtual void writeCase(
-        const PlacementCaseResult& caseResult,
-        std::ostream& output) = 0;
-    virtual void endDocument(std::ostream& output) = 0;
-
-protected:
-    [[nodiscard]] bool includeDetails() const noexcept;
-
-private:
-    bool includeDetails_;
+    virtual std::string serialize(
+        const std::vector<Case>& cases,
+        bool includeDetails) const = 0;
 };
 
-class CsvPlacementSerializer final : public PlacementSerializer {
+class CsvSerializer final : public Serializer {
 public:
-    using PlacementSerializer::PlacementSerializer;
-
-    void beginDocument(std::ostream& output) override;
-    void writeCase(
-        const PlacementCaseResult& caseResult,
-        std::ostream& output) override;
-    void endDocument(std::ostream& output) override;
+    std::string serialize(
+        const std::vector<Case>& cases,
+        bool includeDetails) const override;
 };
 
-class XmlPlacementSerializer final : public PlacementSerializer {
+class XmlSerializer final : public Serializer {
 public:
-    using PlacementSerializer::PlacementSerializer;
-
-    void beginDocument(std::ostream& output) override;
-    void writeCase(
-        const PlacementCaseResult& caseResult,
-        std::ostream& output) override;
-    void endDocument(std::ostream& output) override;
+    std::string serialize(
+        const std::vector<Case>& cases,
+        bool includeDetails) const override;
 };
 
-class JsonPlacementSerializer final : public PlacementSerializer {
+class JsonSerializer final : public Serializer {
 public:
-    using PlacementSerializer::PlacementSerializer;
-
-    void beginDocument(std::ostream& output) override;
-    void writeCase(
-        const PlacementCaseResult& caseResult,
-        std::ostream& output) override;
-    void endDocument(std::ostream& output) override;
-
-private:
-    bool firstCase_ = true;
+    std::string serialize(
+        const std::vector<Case>& cases,
+        bool includeDetails) const override;
 };
 
-[[nodiscard]] std::unique_ptr<PlacementSerializer> makeSerializer(
-    OutputFormat format,
-    bool includeDetails);
+std::unique_ptr<Serializer> makeSerializer(OutputFormat format);
 
-} // namespace ccp
+}

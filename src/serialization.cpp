@@ -4,92 +4,45 @@
 
 namespace ccp {
 
-PlacementSerializer::PlacementSerializer(const bool includeDetails) noexcept
-    : includeDetails_(includeDetails)
+std::string CsvSerializer::serialize(
+    const std::vector<Case>& cases,
+    const bool includeDetails) const
 {
+    (void)cases;
+    (void)includeDetails;
+    throw std::logic_error("CSV serialization is not implemented");
 }
 
-bool PlacementSerializer::includeDetails() const noexcept
+std::string XmlSerializer::serialize(
+    const std::vector<Case>& cases,
+    const bool includeDetails) const
 {
-    return includeDetails_;
+    (void)cases;
+    (void)includeDetails;
+    throw std::logic_error("XML serialization is not implemented");
 }
 
-void CsvPlacementSerializer::beginDocument(std::ostream& output)
+std::string JsonSerializer::serialize(
+    const std::vector<Case>& cases,
+    const bool includeDetails) const
 {
-    (void)output;
+    (void)cases;
+    (void)includeDetails;
+    throw std::logic_error("JSON serialization is not implemented");
 }
 
-void CsvPlacementSerializer::writeCase(
-    const PlacementCaseResult& caseResult,
-    std::ostream& output)
-{
-    (void)caseResult;
-    (void)output;
-    (void)includeDetails();
-    throw std::logic_error("CSV case serialization is not implemented");
-}
-
-void CsvPlacementSerializer::endDocument(std::ostream& output)
-{
-    (void)output;
-}
-
-void XmlPlacementSerializer::beginDocument(std::ostream& output)
-{
-    (void)output;
-}
-
-void XmlPlacementSerializer::writeCase(
-    const PlacementCaseResult& caseResult,
-    std::ostream& output)
-{
-    (void)caseResult;
-    (void)output;
-    (void)includeDetails();
-    throw std::logic_error("XML case serialization is not implemented");
-}
-
-void XmlPlacementSerializer::endDocument(std::ostream& output)
-{
-    (void)output;
-}
-
-void JsonPlacementSerializer::beginDocument(std::ostream& output)
-{
-    (void)output;
-    firstCase_ = true;
-}
-
-void JsonPlacementSerializer::writeCase(
-    const PlacementCaseResult& caseResult,
-    std::ostream& output)
-{
-    (void)caseResult;
-    (void)output;
-    (void)includeDetails();
-    (void)firstCase_;
-    throw std::logic_error("JSON case serialization is not implemented");
-}
-
-void JsonPlacementSerializer::endDocument(std::ostream& output)
-{
-    (void)output;
-}
-
-std::unique_ptr<PlacementSerializer> makeSerializer(
-    const OutputFormat format,
-    const bool includeDetails)
+std::unique_ptr<Serializer> makeSerializer(const OutputFormat format)
 {
     switch (format) {
     case OutputFormat::Csv:
-        return std::make_unique<CsvPlacementSerializer>(includeDetails);
+        return std::make_unique<CsvSerializer>();
     case OutputFormat::Xml:
-        return std::make_unique<XmlPlacementSerializer>(includeDetails);
+        return std::make_unique<XmlSerializer>();
     case OutputFormat::Json:
-        return std::make_unique<JsonPlacementSerializer>(includeDetails);
+        return std::make_unique<JsonSerializer>();
     }
 
     throw std::invalid_argument("unsupported output format");
 }
 
-} // namespace ccp
+}

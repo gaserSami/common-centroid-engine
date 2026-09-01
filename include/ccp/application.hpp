@@ -1,6 +1,5 @@
 #pragma once
 
-#include "ccp/input_parser.hpp"
 #include "ccp/placement.hpp"
 
 #include <istream>
@@ -8,17 +7,10 @@
 
 namespace ccp {
 
-class PlacementApplication {
-public:
-    PlacementApplication(
-        const InputParser& parser,
-        const PlacementAlgorithm& placementAlgorithm) noexcept;
+// Coordinates parsing, placement, and document serialization.
+void run(
+    std::istream& input,
+    std::ostream& output,
+    const Algorithm& algorithm);
 
-    void run(std::istream& input, std::ostream& output) const;
-
-private:
-    const InputParser& parser_;
-    const PlacementAlgorithm& placementAlgorithm_;
-};
-
-} // namespace ccp
+}

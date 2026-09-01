@@ -1,99 +1,75 @@
 #include "ccp/placement.hpp"
 
-#include <numeric>
+#include <algorithm>
 #include <stdexcept>
-#include <utility>
 
 namespace ccp {
 namespace {
 
-constexpr Symbol InternalDummySymbol = '{';
-
-std::size_t totalRealDeviceCount(const PlacementCaseInput& caseInput)
+std::size_t divideRoundingUp(
+    const std::size_t value,
+    const std::size_t divisor)
 {
-    return std::accumulate(
-        caseInput.devices.begin(),
-        caseInput.devices.end(),
-        std::size_t{0},
-        [](const std::size_t total, const DeviceInput& device) {
-            return total + device.count;
-        });
+    return value / divisor + (value % divisor != 0);
 }
 
 std::size_t calculateColumnCount(
     const std::size_t rowCount,
     const std::size_t realDeviceCount)
 {
-    (void)rowCount;
-    (void)realDeviceCount;
-    throw std::logic_error("column-count calculation is not implemented");
-}
+    std::size_t columnCount =
+        divideRoundingUp(realDeviceCount, rowCount);
+    const bool needsExtraColumn =
+        realDeviceCount % 2 != 0 && rowCount * columnCount % 2 == 0;
 
-PlacementRequest buildPlacementRequest(const PlacementCaseInput& caseInput)
-{
-    const std::size_t realDeviceCount = totalRealDeviceCount(caseInput);
-    const std::size_t columnCount =
-        calculateColumnCount(caseInput.rowCount, realDeviceCount);
-
-    std::vector<DeviceCount> deviceCounts;
-    deviceCounts.reserve(caseInput.devices.size() + 1);
-
-    for (const DeviceInput& device : caseInput.devices) {
-        deviceCounts.push_back({device.symbol, device.count});
+    if (needsExtraColumn) {
+        ++columnCount;
     }
 
-    deviceCounts.push_back({
-        InternalDummySymbol,
-        caseInput.rowCount * columnCount - realDeviceCount,
-    });
-
-    return {
-        caseInput.rowCount,
-        columnCount,
-        std::move(deviceCounts),
-    };
+    return columnCount;
 }
 
-MetadataBySymbol buildMetadataBySymbol(const PlacementCaseInput& caseInput)
+void prepareCase(Case& inputCase)
 {
-    MetadataBySymbol metadataBySymbol;
-    metadataBySymbol.reserve(caseInput.devices.size() + 1);
+    std::size_t realDeviceCount = 0;
 
-    for (const DeviceInput& device : caseInput.devices) {
-        metadataBySymbol.emplace(device.symbol, device.metadata);
+    for (const Device& device : inputCase.devices) {
+        if (!device.isDummy) {
+            realDeviceCount += device.count;
+        }
     }
 
-    metadataBySymbol.emplace(caseInput.dummy.symbol, caseInput.dummy.metadata);
-    return metadataBySymbol;
+    std::sort(
+        inputCase.devices.begin(),
+        inputCase.devices.end(),
+        [](const Device& left, const Device& right) {
+            if (left.isDummy != right.isDummy) {
+                return !left.isDummy;
+            }
+
+            return left.symbol < right.symbol;
+        });
+
+    inputCase.columnCount =
+        calculateColumnCount(inputCase.rowCount, realDeviceCount);
+    inputCase.devices.back().count =
+        inputCase.rowCount * inputCase.columnCount - realDeviceCount;
 }
 
-} // namespace
+}
 
-PlacementGrid CommonCentroidAlgorithm::place(
-    const PlacementRequest& request) const
+std::vector<char> Algorithm::place(const Case& inputCase) const
 {
-    (void)request;
+    (void)inputCase;
     throw std::logic_error("placement algorithm is not implemented");
 }
 
-PlacementCaseProcessor::PlacementCaseProcessor(
-    const PlacementAlgorithm& algorithm) noexcept
-    : algorithm_(algorithm)
+void processCase(
+    Case& inputCase,
+    const Algorithm& algorithm)
 {
+    prepareCase(inputCase);
+    inputCase.cells = algorithm.place(inputCase);
 }
 
-PlacementCaseResult PlacementCaseProcessor::process(
-    const PlacementCaseInput& caseInput) const
-{
-    const PlacementRequest request = buildPlacementRequest(caseInput);
-    PlacementGrid grid = algorithm_.place(request);
-    grid.replaceSymbol(InternalDummySymbol, caseInput.dummy.symbol);
-
-    return {
-        caseInput.caseNumber,
-        std::move(grid),
-        buildMetadataBySymbol(caseInput),
-    };
 }
-
-} // namespace ccp

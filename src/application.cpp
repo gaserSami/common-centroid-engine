@@ -1,34 +1,24 @@
 #include "ccp/application.hpp"
 
+#include "ccp/parsing.hpp"
 #include "ccp/serialization.hpp"
 
 namespace ccp {
 
-PlacementApplication::PlacementApplication(
-    const InputParser& parser,
-    const PlacementAlgorithm& placementAlgorithm) noexcept
-    : parser_(parser), placementAlgorithm_(placementAlgorithm)
-{
-}
-
-void PlacementApplication::run(
+void run(
     std::istream& input,
-    std::ostream& output) const
+    std::ostream& output,
+    const Algorithm& algorithm)
 {
-    const PlacementJob job = parser_.parse(input);
-    PlacementCaseProcessor caseProcessor(placementAlgorithm_);
-    std::unique_ptr<PlacementSerializer> serializer = makeSerializer(
-        job.outputSettings.format,
-        job.outputSettings.includeDetails);
+    auto [format, includeDetails, cases] = parse(input);
 
-    serializer->beginDocument(output);
-
-    for (const PlacementCaseInput& caseInput : job.cases) {
-        const PlacementCaseResult caseResult = caseProcessor.process(caseInput);
-        serializer->writeCase(caseResult, output);
+    for (Case& inputCase : cases) {
+        processCase(inputCase, algorithm);
     }
 
-    serializer->endDocument(output);
+    const auto serializer = makeSerializer(format);
+
+    output << serializer->serialize(cases, includeDetails);
 }
 
-} // namespace ccp
+}

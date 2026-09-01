@@ -8,8 +8,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 add_library(ccp_core
     src/application.cpp
-    src/input_parser.cpp
-    src/model.cpp
+    src/parsing.cpp
     src/placement.cpp
     src/serialization.cpp
 )
