@@ -1,0 +1,14 @@
+#ifndef COMMON_CENTROID_PLACEMENT_INCLUDE_COMMON_CENTROID_PLACEMENT_OUTPUT_FORMAT_H_
+#define COMMON_CENTROID_PLACEMENT_INCLUDE_COMMON_CENTROID_PLACEMENT_OUTPUT_FORMAT_H_
+
+namespace common_centroid_placement {
+
+enum class OutputFormat {
+  kCsv,
+  kXml,
+  kJson,
+};
+
+}  // namespace common_centroid_placement
+
+#endif  // COMMON_CENTROID_PLACEMENT_INCLUDE_COMMON_CENTROID_PLACEMENT_OUTPUT_FORMAT_H_

@@ -1,4 +1,4 @@
-#include "common_centroid_placement/model.h"
+#include "common_centroid_placement/domain/model.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -28,14 +28,6 @@ Case::Case(int number, std::size_t row_count, std::vector<Device> devices)
 const Device& Case::device(Symbol symbol) const {
   return devices_[
       device_index_by_symbol_[static_cast<unsigned char>(symbol)]];
-}
-
-void Case::set_dummy_count(std::size_t count) {
-  devices_.back().count = count;
-}
-
-void Case::set_cells(std::vector<Symbol> cells) {
-  cells_ = std::move(cells);
 }
 
 }  // namespace common_centroid_placement
