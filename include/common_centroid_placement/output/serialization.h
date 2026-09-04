@@ -3,6 +3,7 @@
 
 #include <expected>
 #include <ostream>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -10,9 +11,9 @@
 
 namespace common_centroid_placement::output {
 
-[[nodiscard]] std::expected<void, std::string> Write(const Result& result,
-                                                     std::string_view format,
-                                                     std::ostream& output);
+[[nodiscard]] std::expected<void, std::string> Write(
+    std::span<const Result> results, std::string_view format,
+    std::ostream& output);
 
 }  // namespace common_centroid_placement::output
 

@@ -194,34 +194,6 @@ std::vector<Symbol> Place(const PreparedCase& prepared_case) {
   return cells;
 }
 
-std::expected<void, std::string> ValidatePlacement(
-    const Case& input_case, const PreparedCase& prepared_case,
-    const std::vector<Symbol>& cells) {
-  if (cells.size() != prepared_case.row_count * prepared_case.column_count) {
-    return std::unexpected(
-        CaseError(input_case, "placement has an incorrect cell count"));
-  }
-  if (!std::ranges::equal(cells, std::views::reverse(cells))) {
-    return std::unexpected(
-        CaseError(input_case, "placement is not rotationally symmetric"));
-  }
-
-  std::array<std::size_t, 256> placed_counts{};
-  for (const Symbol symbol : cells) {
-    ++placed_counts[static_cast<unsigned char>(symbol)];
-  }
-  for (const Device& device : prepared_case.devices) {
-    if (placed_counts[static_cast<unsigned char>(device.symbol)] !=
-        device.count) {
-      return std::unexpected(CaseError(
-          input_case,
-          std::format("placement has an incorrect count for device '{}'",
-                      device.symbol)));
-    }
-  }
-  return {};
-}
-
 }  // namespace
 
 std::expected<CaseResult, std::string> Solve(const Case& input_case) {
@@ -230,15 +202,9 @@ std::expected<CaseResult, std::string> Solve(const Case& input_case) {
     return std::unexpected(std::move(prepared_case.error()));
   }
 
-  auto cells = Place(*prepared_case);
-  if (auto valid = ValidatePlacement(input_case, *prepared_case, cells);
-      !valid) {
-    return std::unexpected(std::move(valid.error()));
-  }
-
   return CaseResult{
       .column_count = prepared_case->column_count,
-      .cells = std::move(cells),
+      .cells = Place(*prepared_case),
   };
 }
 

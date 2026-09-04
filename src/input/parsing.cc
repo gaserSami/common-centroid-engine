@@ -33,8 +33,8 @@ constexpr char kGrammar[] = R"(
 
   Format         <- < 'CSV' / 'XML' / 'JSON' >
   Boolean        <- < 'true' / 'false' >
-  Symbol         <- < ![#,\r\n] . >
-  Field          <- < [^,\r\n]+ >
+  Symbol         <- < ![#;,\r\n] . >
+  Field          <- < [^,;\r\n]+ >
   Integer        <- < [+-]? [0-9]+ >
   Number         <- < [+-]? ([0-9]+ ('.' [0-9]*)? / '.' [0-9]+) ([eE] [+-]? [0-9]+)? >
 

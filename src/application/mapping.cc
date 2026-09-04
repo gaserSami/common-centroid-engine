@@ -2,9 +2,6 @@
 
 #include <array>
 #include <cstddef>
-#include <expected>
-#include <format>
-#include <limits>
 #include <string>
 #include <utility>
 #include <vector>
@@ -35,18 +32,8 @@ Case ToDomain(const input::Case& input_case) {
   };
 }
 
-std::expected<output::Result, std::string> ToOutput(const Case& input_case,
-                                                    const CaseResult& result,
-                                                    bool include_details) {
-  if (result.column_count == 0 ||
-      input_case.row_count >
-          std::numeric_limits<std::size_t>::max() / result.column_count ||
-      result.cells.size() != input_case.row_count * result.column_count) {
-    return std::unexpected(
-        std::format("case {}: placement dimensions do not match its cells",
-                    input_case.number));
-  }
-
+output::Result ToOutput(const Case& input_case, const CaseResult& result,
+                        bool include_details) {
   output::Result output_result{
       .case_number = input_case.number,
       .rows = input_case.row_count,
@@ -73,24 +60,19 @@ std::expected<output::Result, std::string> ToOutput(const Case& input_case,
   output::DetailedGrid grid(output_result.rows,
                             std::vector<output::Cell>(output_result.cols));
   for (std::size_t i = 0; i < result.cells.size(); ++i) {
-    const Device* device =
-        devices_by_symbol[static_cast<unsigned char>(result.cells[i])];
-    if (!device) {
-      return std::unexpected(
-          std::format("case {}: placement contains unknown device symbol '{}'",
-                      input_case.number, result.cells[i]));
-    }
+    const Device& device =
+        *devices_by_symbol[static_cast<unsigned char>(result.cells[i])];
 
     output::Cell& cell = grid[i / output_result.cols][i % output_result.cols];
-    cell.symbol = std::string(1, device->symbol);
-    cell.name = device->name;
-    if (device->is_dummy) {
-      cell.dummy_type = device->type;
+    cell.symbol = std::string(1, device.symbol);
+    cell.name = device.name;
+    if (device.is_dummy) {
+      cell.dummy_type = device.type;
     } else {
-      cell.type = device->type;
-      cell.width = device->width;
-      cell.length = device->length;
-      cell.finger_count = device->finger_count;
+      cell.type = device.type;
+      cell.width = device.width;
+      cell.length = device.length;
+      cell.finger_count = device.finger_count;
     }
   }
   output_result.grid = std::move(grid);
