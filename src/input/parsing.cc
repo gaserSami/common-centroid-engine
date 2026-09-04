@@ -1,15 +1,18 @@
 #include "common_centroid_placement/input/parsing.h"
 
 #include <any>
+#include <array>
 #include <cmath>
+#include <cstddef>
+#include <expected>
+#include <format>
 #include <istream>
 #include <iterator>
+#include <stdexcept>
 #include <string>
+#include <string_view>
 #include <utility>
 
-#include "absl/status/status.h"
-#include "absl/strings/str_cat.h"
-#include "absl/strings/strip.h"
 #include "peglib.h"
 
 namespace common_centroid_placement::input {
@@ -26,7 +29,7 @@ constexpr char kGrammar[] = R"(
   Rows           <- '#ROWS' '=' Integer LineEnd
 
   Device         <- Symbol ',' Field ',' Field ',' Integer ',' Number ',' Number ',' Integer LineEnd
-  Dummy          <- Symbol ',' Field ',' Field LineEnd
+  Dummy          <- Symbol ',' Field ',' Field LineEnd?
 
   Format         <- < 'CSV' / 'XML' / 'JSON' >
   Boolean        <- < 'true' / 'false' >
@@ -35,26 +38,29 @@ constexpr char kGrammar[] = R"(
   Integer        <- < [+-]? [0-9]+ >
   Number         <- < [+-]? ([0-9]+ ('.' [0-9]*)? / '.' [0-9]+) ([eE] [+-]? [0-9]+)? >
 
-  Gap            <- (LineEnd / Comment)*
+  ~Gap           <- (LineEnd / Comment)*
   Comment        <- < '#' !Reserved (!LineEnd .)* > LineEnd
   Reserved       <- 'OUTPUT_FORMAT' / 'INCLUDE_DETAILS' / 'CASE' / 'ROWS' / 'DEVICES' / 'DUMMIES'
-  LineEnd        <- '\r\n' / '\n' / '\r'
+  ~LineEnd       <- '\r\n' / '\n' / '\r'
 
   %whitespace    <- [ \t]*
 )";
 
-absl::Status CaseError(int case_number, std::string message) {
-  return absl::InvalidArgumentError(
-      absl::StrCat("case ", case_number, ": ", std::move(message)));
+std::string Trim(std::string_view text) {
+  const auto first = text.find_first_not_of(" \t");
+  if (first == std::string_view::npos) return {};
+  const auto last = text.find_last_not_of(" \t");
+  return std::string(text.substr(first, last - first + 1));
+}
+
+std::string CaseError(int case_number, std::string_view message) {
+  return std::format("case {}: {}", case_number, message);
 }
 
 void ConfigureActions(peg::parser& parser) {
   parser["Format"] = [](const peg::SemanticValues& values) {
-    if (values.token() == "CSV") return OutputFormat::kCsv;
-    if (values.token() == "XML") return OutputFormat::kXml;
-    return OutputFormat::kJson;
+    return values.token_to_string();
   };
-
   parser["Boolean"] = [](const peg::SemanticValues& values) {
     return values.token() == "true";
   };
@@ -62,7 +68,7 @@ void ConfigureActions(peg::parser& parser) {
     return values.token().front();
   };
   parser["Field"] = [](const peg::SemanticValues& values) {
-    return std::string(absl::StripAsciiWhitespace(values.token()));
+    return Trim(values.token());
   };
   parser["Integer"] = [](const peg::SemanticValues& values) {
     return values.token_to_number<int>();
@@ -102,74 +108,82 @@ void ConfigureActions(peg::parser& parser) {
 
   parser["Document"] = [](const peg::SemanticValues& values) {
     return Document{
-        .output_format = std::any_cast<OutputFormat>(values[0]),
+        .output_format = std::any_cast<std::string>(values[0]),
         .include_details = std::any_cast<bool>(values[1]),
         .cases = values.transform<Case>(2),
     };
   };
 }
 
-absl::Status Validate(const Document& document) {
+std::expected<void, std::string> Validate(const Document& document) {
   for (const Case& input_case : document.cases) {
     if (input_case.number <= 0) {
-      return CaseError(input_case.number, "case number must be positive");
+      return std::unexpected(
+          CaseError(input_case.number, "case number must be positive"));
     }
     if (input_case.row_count <= 0) {
-      return CaseError(input_case.number, "row count must be positive");
+      return std::unexpected(
+          CaseError(input_case.number, "row count must be positive"));
     }
 
+    std::array<bool, 256> used_symbols{};
     for (const Device& device : input_case.devices) {
+      const auto symbol = static_cast<unsigned char>(device.symbol);
+      if (std::exchange(used_symbols[symbol], true)) {
+        return std::unexpected(CaseError(
+            input_case.number,
+            std::format("device symbol '{}' must be unique", device.symbol)));
+      }
       if (device.name.empty() || device.type.empty()) {
-        return CaseError(input_case.number,
-                         "device name and type must not be empty");
+        return std::unexpected(CaseError(
+            input_case.number, "device name and type must not be empty"));
       }
       if (device.is_dummy) continue;
       if (device.count <= 0) {
-        return CaseError(input_case.number, "device count must be positive");
+        return std::unexpected(
+            CaseError(input_case.number, "device count must be positive"));
       }
-      if (!std::isfinite(device.width) || device.width <= 0 ||
-          !std::isfinite(device.length) || device.length <= 0) {
-        return CaseError(input_case.number,
-                         "device dimensions must be positive");
+      if (!std::isfinite(device.width) || !std::isfinite(device.length) ||
+          device.width <= 0 || device.length <= 0) {
+        return std::unexpected(
+            CaseError(input_case.number,
+                      "device dimensions must be finite and positive"));
       }
       if (device.finger_count <= 0) {
-        return CaseError(input_case.number, "finger count must be positive");
+        return std::unexpected(
+            CaseError(input_case.number, "finger count must be positive"));
       }
     }
   }
 
-  return absl::OkStatus();
+  return {};
 }
 
 }  // namespace
 
-absl::StatusOr<Document> Parse(std::istream& input) {
-  std::string text((std::istreambuf_iterator<char>(input)),
-                   std::istreambuf_iterator<char>());
-  if (input.bad()) return absl::InternalError("failed to read input");
-  if (!text.empty() && text.back() != '\n' && text.back() != '\r') {
-    text.push_back('\n');
-  }
+std::expected<Document, std::string> Parse(std::istream& input) {
+  const std::string text((std::istreambuf_iterator<char>(input)),
+                         std::istreambuf_iterator<char>());
+  if (input.bad()) return std::unexpected("failed to read input");
 
   peg::parser parser(kGrammar);
-  if (!parser) return absl::InternalError("invalid built-in input grammar");
-
+  if (!parser) throw std::logic_error("invalid input grammar");
   ConfigureActions(parser);
 
   std::string error;
   parser.set_logger([&error](std::size_t line, std::size_t column,
-                             const std::string& message,
-                             const std::string&) {
-    error = absl::StrCat("line ", line, ", column ", column, ": ", message);
+                             const std::string& message, const std::string&) {
+    error = std::format("line {}, column {}: {}", line, column, message);
   });
 
   Document document;
   if (!parser.parse(text, document)) {
-    return absl::InvalidArgumentError(error.empty() ? "invalid input" : error);
+    return std::unexpected(error.empty() ? "invalid input" : std::move(error));
   }
 
-  absl::Status status = Validate(document);
-  if (!status.ok()) return status;
+  if (auto valid = Validate(document); !valid) {
+    return std::unexpected(std::move(valid.error()));
+  }
   return document;
 }
 

@@ -1,70 +1,64 @@
-cmake_minimum_required(VERSION 3.30)
-
+cmake_minimum_required(VERSION 3.24)
 project(common_centroid_placement LANGUAGES CXX)
-
-set(CMAKE_CXX_STANDARD 26)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_CXX_EXTENSIONS OFF)
-
-find_package(absl CONFIG REQUIRED)
-find_package(CLI11 CONFIG REQUIRED)
-find_path(PEGLIB_INCLUDE_DIR NAMES peglib.h REQUIRED)
-
-if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-  if(CMAKE_CXX_COMPILER_VERSION VERSION_LESS 16.2)
-    message(FATAL_ERROR "reflect-cpp C++26 reflection requires GCC 16.2+")
-  endif()
-  add_compile_options(-freflection)
-elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-  add_compile_options(-freflection-latest)
-else()
-  message(FATAL_ERROR
-    "reflect-cpp C++26 reflection currently requires GCC 16.2+ or a Clang build with P2996 support")
-endif()
 
 include(FetchContent)
 
-set(REFLECTCPP_USE_CPP26_REFLECTION ON CACHE BOOL "" FORCE)
-set(REFLECTCPP_JSON ON CACHE BOOL "" FORCE)
-set(REFLECTCPP_USE_BUNDLED_DEPENDENCIES ON CACHE BOOL "" FORCE)
-set(REFLECTCPP_CSV ON CACHE BOOL "" FORCE)
-set(REFLECTCPP_XML ON CACHE BOOL "" FORCE)
+FetchContent_Declare(
+  CLI11
+  GIT_REPOSITORY https://github.com/CLIUtils/CLI11.git
+  GIT_TAG v2.6.2
+  GIT_SHALLOW TRUE)
 
 FetchContent_Declare(
-  reflectcpp
-  GIT_REPOSITORY https://github.com/getml/reflect-cpp.git
-  GIT_TAG main
+  cpp_peglib
+  GIT_REPOSITORY https://github.com/yhirose/cpp-peglib.git
+  GIT_TAG v1.15.1
   GIT_SHALLOW TRUE
-)
-FetchContent_MakeAvailable(reflectcpp)
+  SOURCE_SUBDIR _header_only)
 
-add_executable(common_centroid_placement
-  src/main.cc
-  src/cli.cc
+FetchContent_Declare(
+  glaze
+  GIT_REPOSITORY https://github.com/stephenberry/glaze.git
+  GIT_TAG v7.9.1
+  GIT_SHALLOW TRUE)
 
+FetchContent_Declare(
+  pugixml
+  GIT_REPOSITORY https://github.com/zeux/pugixml.git
+  GIT_TAG v1.16
+  GIT_SHALLOW TRUE)
+
+FetchContent_MakeAvailable(CLI11 cpp_peglib glaze pugixml)
+find_package(Threads REQUIRED)
+
+add_library(cpp_peglib INTERFACE)
+target_include_directories(cpp_peglib SYSTEM INTERFACE ${cpp_peglib_SOURCE_DIR})
+target_link_libraries(cpp_peglib INTERFACE Threads::Threads)
+
+add_library(ccp_core STATIC
   src/application/application.cc
-  src/application/problem_builder.cc
-
-  src/input/parsing.cc
-
-  src/domain/model.cc
+  src/application/mapping.cc
   src/domain/placement.cc
+  src/input/parsing.cc
+  src/output/serialization.cc)
 
-  src/output/output_mapping.cc
-  src/output/serialization.cc
-  src/output/serialization_profiles.cc
-)
+target_compile_features(ccp_core PUBLIC cxx_std_23)
+target_include_directories(ccp_core PUBLIC include)
+target_link_libraries(ccp_core PRIVATE cpp_peglib glaze::glaze pugixml::pugixml)
+set_target_properties(ccp_core PROPERTIES CXX_EXTENSIONS OFF)
 
-target_include_directories(common_centroid_placement PRIVATE
-  include
-  ${PEGLIB_INCLUDE_DIR}
-)
+add_executable(common_centroid_placement src/main.cc)
+target_link_libraries(common_centroid_placement PRIVATE ccp_core CLI11::CLI11)
+set_target_properties(common_centroid_placement PROPERTIES CXX_EXTENSIONS OFF)
 
-target_link_libraries(common_centroid_placement PRIVATE
-  absl::status
-  absl::statusor
-  absl::strings
-  CLI11::CLI11
-  reflectcpp::reflectcpp
-)
+if(MSVC)
+  target_compile_options(ccp_core PRIVATE /W4 /permissive-)
+  target_compile_options(common_centroid_placement PRIVATE /W4 /permissive-)
+else()
+  target_compile_options(ccp_core PRIVATE -Wall -Wextra -Wpedantic -Wconversion
+                                          -Wsign-conversion)
+  target_compile_options(common_centroid_placement
+                         PRIVATE -Wall -Wextra -Wpedantic -Wconversion
+                                 -Wsign-conversion)
+endif()
 

@@ -4,8 +4,6 @@
 #include <string>
 #include <vector>
 
-#include "common_centroid_placement/output_format.h"
-
 namespace common_centroid_placement::input {
 
 using Symbol = char;
@@ -15,8 +13,8 @@ struct Device {
   std::string name;
   std::string type;
   int count = 0;
-  double width = 0;
-  double length = 0;
+  double width = 0.0;
+  double length = 0.0;
   int finger_count = 0;
   bool is_dummy = false;
 };
@@ -28,7 +26,7 @@ struct Case {
 };
 
 struct Document {
-  OutputFormat output_format;
+  std::string output_format;
   bool include_details = false;
   std::vector<Case> cases;
 };

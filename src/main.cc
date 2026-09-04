@@ -1,24 +1,61 @@
-#include "common_centroid_placement/application/application.h"
-#include "common_centroid_placement/cli.h"
-
+#include <exception>
+#include <fstream>
 #include <iostream>
+#include <sstream>
+#include <string>
+#include <utility>
 
-#include "absl/status/status.h"
+#include "CLI/CLI.hpp"
+#include "common_centroid_placement/application/application.h"
 
 int main(int argc, char** argv) {
-  const common_centroid_placement::CliParseResult cli =
-      common_centroid_placement::ParseCommandLine(argc, argv);
-  if (!cli.options.has_value()) {
-    return cli.exit_code;
-  }
+  try {
+    CLI::App cli("Common-centroid placement");
+    argv = cli.ensure_utf8(argv);
 
+    std::string input_path;
+    std::string output_path;
+    cli.add_option("-i,--input", input_path, "Input file");
+    cli.add_option("-o,--output", output_path, "Output file");
+    CLI11_PARSE(cli, argc, argv);
 
-  common_centroid_placement::MockAlgorithm algorithm;
-  const absl::Status status =
-      common_centroid_placement::Run(std::cin, algorithm, std::cout);
-  if (!status.ok()) {
-    std::cerr << status.ToString() << '\n';
+    std::ifstream input_file;
+    std::istream* input = &std::cin;
+    if (!input_path.empty()) {
+      input_file.open(CLI::to_path(input_path));
+      if (!input_file) {
+        std::cerr << "failed to open input file: " << input_path << '\n';
+        return 1;
+      }
+      input = &input_file;
+    }
+
+    std::ostringstream rendered_output;
+    auto result = common_centroid_placement::Run(*input, rendered_output);
+    if (!result) {
+      std::cerr << result.error() << '\n';
+      return 1;
+    }
+
+    std::ofstream output_file;
+    std::ostream* output = &std::cout;
+    if (!output_path.empty()) {
+      output_file.open(CLI::to_path(output_path));
+      if (!output_file) {
+        std::cerr << "failed to open output file: " << output_path << '\n';
+        return 1;
+      }
+      output = &output_file;
+    }
+
+    *output << std::move(rendered_output).str();
+    if (!*output) {
+      std::cerr << "failed to write output\n";
+      return 1;
+    }
+    return 0;
+  } catch (const std::exception& error) {
+    std::cerr << error.what() << '\n';
     return 1;
   }
-  return 0;
 }

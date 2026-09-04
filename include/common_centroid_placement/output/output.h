@@ -4,21 +4,14 @@
 #include <cstddef>
 #include <optional>
 #include <string>
+#include <variant>
 #include <vector>
 
-namespace common_centroid_placement {
+namespace common_centroid_placement::output {
 
-// The semantic output of the application. This contract is independent of
-// JSON, XML, CSV, or any other serialization format.
-struct OutputRecord {
-  int case_number;
-  std::size_t rows;
-  std::size_t cols;
-  std::size_t row;
-  std::size_t column;
-
+struct Cell {
   std::string symbol;
-  std::optional<std::string> name;
+  std::string name;
   std::optional<std::string> type;
   std::optional<double> width;
   std::optional<double> length;
@@ -26,8 +19,17 @@ struct OutputRecord {
   std::optional<std::string> dummy_type;
 };
 
-using OutputDocument = std::vector<OutputRecord>;
+using CompactGrid = std::vector<std::vector<std::string>>;
+using DetailedGrid = std::vector<std::vector<Cell>>;
+using Grid = std::variant<CompactGrid, DetailedGrid>;
 
-}  // namespace common_centroid_placement
+struct Result {
+  int case_number = 0;
+  std::size_t rows = 0;
+  std::size_t cols = 0;
+  Grid grid;
+};
+
+}  // namespace common_centroid_placement::output
 
 #endif  // COMMON_CENTROID_PLACEMENT_INCLUDE_COMMON_CENTROID_PLACEMENT_OUTPUT_OUTPUT_H_
