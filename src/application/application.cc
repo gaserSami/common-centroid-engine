@@ -1,5 +1,6 @@
 #include "common_centroid_placement/application/application.h"
 
+#include <cstddef>
 #include <expected>
 #include <string>
 #include <utility>
@@ -21,10 +22,15 @@ std::expected<void, std::string> Run(std::istream& input_stream,
 
   std::vector<output::Result> results;
   results.reserve(input_document->cases.size());
+  std::size_t total_cells = 0;
   for (const input::Case& parsed_case : input_document->cases) {
     const Case input_case = ToDomain(parsed_case);
     auto result = Solve(input_case);
     if (!result) return std::unexpected(std::move(result.error()));
+    if (result->cells.size() > kMaxCells - total_cells) {
+      return std::unexpected("document exceeds cell limit");
+    }
+    total_cells += result->cells.size();
 
     results.push_back(
         ToOutput(input_case, *result, input_document->include_details));

@@ -86,6 +86,19 @@ std::expected<PreparedCase, std::string> PrepareCase(const Case& input_case) {
   }
 
   const std::size_t cell_count = input_case.row_count * column_count;
+  using Distance = std::uint64_t;
+  const Distance row_offset = input_case.row_count - 1;
+  const Distance column_offset = column_count - 1;
+  const Distance maximum = std::numeric_limits<Distance>::max();
+  if ((row_offset != 0 && row_offset > maximum / row_offset) ||
+      (column_offset != 0 && column_offset > maximum / column_offset) ||
+      row_offset * row_offset > maximum - column_offset * column_offset) {
+    return std::unexpected(
+        CaseError(input_case, "grid distance is out of range"));
+  }
+  if (cell_count > kMaxCells) {
+    return std::unexpected(CaseError(input_case, "grid exceeds cell limit"));
+  }
   if (cell_count > std::vector<Symbol>{}.max_size()) {
     return std::unexpected(CaseError(input_case, "grid is too large"));
   }

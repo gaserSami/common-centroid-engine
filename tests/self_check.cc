@@ -1,6 +1,8 @@
 #include <algorithm>
 #include <array>
+#include <cstdint>
 #include <iostream>
+#include <limits>
 #include <ranges>
 #include <sstream>
 #include <stdexcept>
@@ -37,6 +39,20 @@ std::string Render(const std::string& text) {
   return output.str();
 }
 
+std::string Replace(std::string text, std::string_view from,
+                    std::string_view to) {
+  const auto position = text.find(from);
+  if (position == std::string::npos) throw std::logic_error("test input missing");
+  text.replace(position, from.size(), to);
+  return text;
+}
+
+bool ParseFails(const std::string& text, std::string_view message) {
+  std::istringstream input(text);
+  const auto parsed = ccp::input::Parse(input);
+  return !parsed && parsed.error().contains(message);
+}
+
 ccp::Device Device(char symbol, std::size_t count, bool dummy = false) {
   return {.symbol = symbol, .name = std::string(1, symbol), .type = "unit",
           .count = count, .is_dummy = dummy};
@@ -68,13 +84,19 @@ bool PlacementProperties() {
 
 int main() {
   const auto csv = Render(Input("CSV"));
-  if (!csv.starts_with("CaseNumber,7\nRows,3\nCols,3\nGrid\n") ||
-      csv.find('M') == std::string::npos ||
-      csv.find('N') == std::string::npos) return 1;
+  if (csv != "CaseNumber,7\nRows,3\nCols,3\nGrid\n.,M,.\nN,M,N\n.,M,.\n")
+    return 1;
+
+  const auto detailed_csv = Render(Input("CSV", true));
+  if (!detailed_csv.contains("\"M;Core_Unit;NMOS;1.25;0.8;2\"") ||
+      !detailed_csv.contains("\".;Spacer;Guard\"")) return 1;
 
   const auto xml = Render(Input("XML"));
   if (!xml.starts_with("<PlacementResult case=\"7\" rows=\"3\" cols=\"3\">") ||
       !xml.ends_with("</PlacementResult>\n")) return 1;
+  const auto detailed_xml = Render(Input("XML", true));
+  if (!detailed_xml.contains("symbol=\"M\" name=\"Core_Unit\"") ||
+      !detailed_xml.contains("symbol=\".\" name=\"Spacer\"")) return 1;
 
   glz::generic json;
   if (glz::read_json(json, Render(Input("JSON", true))) ||
@@ -96,5 +118,66 @@ Y,Lower,RESISTOR,2,1,1,1
     return 1;
 
   if (!PlacementProperties()) return 1;
+
+  if (!ParseFails(Replace(Input("CSV"), "N,Guard_Unit", "M,Guard_Unit"),
+                  "must be unique")) return 1;
+  const ccp::Case impossible{.number = 1, .row_count = 2,
+                             .devices = {Device('M', 1), Device('.', 0, true)}};
+  if (const auto result = ccp::Solve(impossible);
+      result || !result.error().contains("cannot be arranged symmetrically"))
+    return 1;
+
+  if (Render(Replace(Input("CSV"), "#ROWS=3", "#ROWS=+3")) != csv ||
+      Render(Replace(Input("CSV"), "M,Core_Unit,NMOS,3,1.25,0.8,2",
+                     "M,Core_Unit,NMOS,+3,+1.25,0.8,+2")) != csv ||
+      !ParseFails(Replace(Input("CSV"), "#ROWS=3", "#ROWS=2147483648"),
+                  "out of range") ||
+      !ParseFails(Replace(Input("CSV"), "NMOS,3", "NMOS,2147483648"),
+                  "out of range") ||
+      !ParseFails(Replace(Input("CSV"), "1.25", "1e999"),
+                  "out of range") ||
+      !ParseFails(Replace(Input("CSV"), "1.25", "1e-999"),
+                  "out of range")) return 1;
+
+  if (!ParseFails(Replace(Input("CSV"), "M,Core_Unit", "é,Core_Unit"),
+                  "printable ASCII") ||
+      !ParseFails(Replace(Input("CSV"), "M,Core_Unit",
+                          std::string("\x01,Core_Unit", 11)),
+                  "printable ASCII") ||
+      !ParseFails(Replace(Input("CSV"), "Core_Unit",
+                          std::string("Core\0Unit", 9)),
+                  "controls")) return 1;
+
+  const ccp::Case too_large{.number = 1, .row_count = 1,
+                             .devices = {Device('M', ccp::kMaxCells + 2),
+                                         Device('.', 0, true)}};
+  if (const auto result = ccp::Solve(too_large);
+      result || !result.error().contains("cell limit")) return 1;
+
+  if (std::numeric_limits<std::size_t>::max() >
+      std::numeric_limits<std::uint32_t>::max()) {
+    const ccp::Case too_wide{
+        .number = 1, .row_count = 1,
+        .devices = {Device('M', static_cast<std::size_t>(1ULL << 32) + 2),
+                    Device('.', 0, true)}};
+    if (const auto result = ccp::Solve(too_wide);
+        result || !result.error().contains("distance is out of range"))
+      return 1;
+  }
+
+  auto large_document = Replace(Input("CSV"), "#ROWS=3", "#ROWS=1");
+  large_document = Replace(large_document, "NMOS,3", "NMOS,999998");
+  large_document += R"(#CASE=8
+#ROWS=1
+#DEVICES
+X,One,unit,1,1,1,1
+#DUMMIES
+.,Unused,Guard
+)";
+  std::istringstream large_input(large_document);
+  std::ostringstream large_output;
+  const auto large_result = ccp::Run(large_input, large_output);
+  if (large_result || !large_result.error().contains("document exceeds cell limit"))
+    return 1;
   return 0;
 }

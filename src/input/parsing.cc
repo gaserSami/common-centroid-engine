@@ -1,16 +1,20 @@
 #include "common_centroid_placement/input/parsing.h"
 
+#include <algorithm>
 #include <any>
 #include <array>
+#include <charconv>
 #include <cmath>
 #include <cstddef>
 #include <expected>
 #include <format>
 #include <istream>
 #include <iterator>
+#include <ranges>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 
 #include "peglib.h"
@@ -57,6 +61,18 @@ std::string CaseError(int case_number, std::string_view message) {
   return std::format("case {}: {}", case_number, message);
 }
 
+template <typename Number>
+Number ParseNumber(std::string_view text) {
+  if (text.starts_with('+')) text.remove_prefix(1);
+  Number value{};
+  const auto [end, error] =
+      std::from_chars(text.data(), text.data() + text.size(), value);
+  if (error != std::errc{} || end != text.data() + text.size()) {
+    throw std::invalid_argument("numeric value is out of range");
+  }
+  return value;
+}
+
 void ConfigureActions(peg::parser& parser) {
   parser["Format"] = [](const peg::SemanticValues& values) {
     return values.token_to_string();
@@ -71,10 +87,10 @@ void ConfigureActions(peg::parser& parser) {
     return Trim(values.token());
   };
   parser["Integer"] = [](const peg::SemanticValues& values) {
-    return values.token_to_number<int>();
+    return ParseNumber<int>(values.token());
   };
   parser["Number"] = [](const peg::SemanticValues& values) {
-    return values.token_to_number<double>();
+    return ParseNumber<double>(values.token());
   };
 
   parser["Device"] = [](const peg::SemanticValues& values) {
@@ -129,6 +145,10 @@ std::expected<void, std::string> Validate(const Document& document) {
     std::array<bool, 256> used_symbols{};
     for (const Device& device : input_case.devices) {
       const auto symbol = static_cast<unsigned char>(device.symbol);
+      if (symbol < '!' || symbol > '~') {
+        return std::unexpected(CaseError(
+            input_case.number, "device symbols must be printable ASCII"));
+      }
       if (std::exchange(used_symbols[symbol], true)) {
         return std::unexpected(CaseError(
             input_case.number,
@@ -137,6 +157,15 @@ std::expected<void, std::string> Validate(const Document& document) {
       if (device.name.empty() || device.type.empty()) {
         return std::unexpected(CaseError(
             input_case.number, "device name and type must not be empty"));
+      }
+      const auto has_control = [](const std::string& text) {
+        return std::ranges::any_of(text, [](unsigned char character) {
+          return character < ' ' || character == 0x7f;
+        });
+      };
+      if (has_control(device.name) || has_control(device.type)) {
+        return std::unexpected(CaseError(
+            input_case.number, "device fields must not contain controls"));
       }
       if (device.is_dummy) continue;
       if (device.count <= 0) {
@@ -177,8 +206,12 @@ std::expected<Document, std::string> Parse(std::istream& input) {
   });
 
   Document document;
-  if (!parser.parse(text, document)) {
-    return std::unexpected(error.empty() ? "invalid input" : std::move(error));
+  try {
+    if (!parser.parse(text, document)) {
+      return std::unexpected(error.empty() ? "invalid input" : std::move(error));
+    }
+  } catch (const std::invalid_argument& error) {
+    return std::unexpected(error.what());
   }
 
   if (auto valid = Validate(document); !valid) {
