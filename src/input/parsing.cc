@@ -9,7 +9,6 @@
 #include <expected>
 #include <format>
 #include <istream>
-#include <iterator>
 #include <ranges>
 #include <stdexcept>
 #include <string>
@@ -158,6 +157,10 @@ std::expected<void, std::string> Validate(const Document& document) {
         return std::unexpected(CaseError(
             input_case.number, "device name and type must not be empty"));
       }
+      if (device.name.size() > 128 || device.type.size() > 128) {
+        return std::unexpected(CaseError(
+            input_case.number, "device fields exceed length limit"));
+      }
       const auto has_control = [](const std::string& text) {
         return std::ranges::any_of(text, [](unsigned char character) {
           return character < ' ' || character == 0x7f;
@@ -191,8 +194,17 @@ std::expected<void, std::string> Validate(const Document& document) {
 }  // namespace
 
 std::expected<Document, std::string> Parse(std::istream& input) {
-  const std::string text((std::istreambuf_iterator<char>(input)),
-                         std::istreambuf_iterator<char>());
+  constexpr std::size_t kMaxInputBytes = 4 * 1024 * 1024;
+  std::string text;
+  std::array<char, 4096> buffer{};
+  while (input) {
+    input.read(buffer.data(), static_cast<std::streamsize>(buffer.size()));
+    const auto read = static_cast<std::size_t>(input.gcount());
+    if (read > kMaxInputBytes - text.size()) {
+      return std::unexpected("input exceeds size limit");
+    }
+    text.append(buffer.data(), read);
+  }
   if (input.bad()) return std::unexpected("failed to read input");
 
   peg::parser parser(kGrammar);

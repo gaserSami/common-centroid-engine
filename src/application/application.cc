@@ -23,11 +23,13 @@ std::expected<void, std::string> Run(std::istream& input_stream,
   std::vector<output::Result> results;
   results.reserve(input_document->cases.size());
   std::size_t total_cells = 0;
+  const std::size_t cell_limit =
+      input_document->include_details ? kMaxDetailedCells : kMaxCells;
   for (const input::Case& parsed_case : input_document->cases) {
     const Case input_case = ToDomain(parsed_case);
     auto result = Solve(input_case);
     if (!result) return std::unexpected(std::move(result.error()));
-    if (result->cells.size() > kMaxCells - total_cells) {
+    if (result->cells.size() > cell_limit - total_cells) {
       return std::unexpected("document exceeds cell limit");
     }
     total_cells += result->cells.size();

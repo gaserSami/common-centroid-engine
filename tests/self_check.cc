@@ -146,7 +146,11 @@ Y,Lower,RESISTOR,2,1,1,1
                   "printable ASCII") ||
       !ParseFails(Replace(Input("CSV"), "Core_Unit",
                           std::string("Core\0Unit", 9)),
-                  "controls")) return 1;
+                  "controls") ||
+      !ParseFails(Replace(Input("CSV"), "Core_Unit", std::string(129, 'A')),
+                  "length limit") ||
+      !ParseFails(Input("CSV") + std::string(4 * 1024 * 1024, ' '),
+                  "input exceeds size limit")) return 1;
 
   const ccp::Case too_large{.number = 1, .row_count = 1,
                              .devices = {Device('M', ccp::kMaxCells + 2),
@@ -178,6 +182,15 @@ X,One,unit,1,1,1,1
   std::ostringstream large_output;
   const auto large_result = ccp::Run(large_input, large_output);
   if (large_result || !large_result.error().contains("document exceeds cell limit"))
+    return 1;
+
+  auto detailed_over_limit =
+      Replace(Input("JSON", true), "NMOS,3", "NMOS,100000");
+  std::istringstream detailed_input(detailed_over_limit);
+  std::ostringstream detailed_output;
+  const auto detailed_result = ccp::Run(detailed_input, detailed_output);
+  if (detailed_result ||
+      !detailed_result.error().contains("document exceeds cell limit"))
     return 1;
   return 0;
 }

@@ -10,6 +10,7 @@
 namespace common_centroid_placement {
 
 inline constexpr std::size_t kMaxCells = 1'000'000;
+inline constexpr std::size_t kMaxDetailedCells = 100'000;
 
 [[nodiscard]] std::expected<CaseResult, std::string> Solve(
     const Case& input_case);
