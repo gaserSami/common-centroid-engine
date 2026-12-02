@@ -11,27 +11,23 @@ include(FetchContent)
 FetchContent_Declare(
   CLI11
   GIT_REPOSITORY https://github.com/CLIUtils/CLI11.git
-  GIT_TAG v2.6.2
-  GIT_SHALLOW TRUE)
+  GIT_TAG 37bb6edc5317e99af72ef48405e65d9ca5218861)
 
 FetchContent_Declare(
   cpp_peglib
   GIT_REPOSITORY https://github.com/yhirose/cpp-peglib.git
-  GIT_TAG v1.15.1
-  GIT_SHALLOW TRUE
+  GIT_TAG 206fc7b2345d19c99b2bd2c8d443f1db2b3b2e00
   SOURCE_SUBDIR _header_only)
 
 FetchContent_Declare(
   glaze
   GIT_REPOSITORY https://github.com/stephenberry/glaze.git
-  GIT_TAG v7.9.1
-  GIT_SHALLOW TRUE)
+  GIT_TAG cadcadea26554cc4214769e358f981426e40a02a)
 
 FetchContent_Declare(
   pugixml
   GIT_REPOSITORY https://github.com/zeux/pugixml.git
-  GIT_TAG v1.16
-  GIT_SHALLOW TRUE)
+  GIT_TAG c8033ce9d039e7f9d134877c363397b3cfe20816)
 
 FetchContent_MakeAvailable(CLI11 cpp_peglib glaze pugixml)
 find_package(Threads REQUIRED)
