@@ -1,6 +1,11 @@
 cmake_minimum_required(VERSION 3.24)
 project(common_centroid_placement LANGUAGES CXX)
 
+if(MSVC)
+  set(CMAKE_MSVC_RUNTIME_LIBRARY
+      "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()
+
 include(FetchContent)
 
 FetchContent_Declare(
@@ -52,8 +57,9 @@ target_link_libraries(common_centroid_placement PRIVATE ccp_core CLI11::CLI11)
 set_target_properties(common_centroid_placement PROPERTIES CXX_EXTENSIONS OFF)
 
 if(MSVC)
-  target_compile_options(ccp_core PRIVATE /W4 /permissive-)
-  target_compile_options(common_centroid_placement PRIVATE /W4 /permissive-)
+  target_compile_options(ccp_core PRIVATE /W4 /permissive- /Zc:__cplusplus)
+  target_compile_options(common_centroid_placement
+                         PRIVATE /W4 /permissive- /Zc:__cplusplus)
 else()
   target_compile_options(ccp_core PRIVATE -Wall -Wextra -Wpedantic -Wconversion
                                           -Wsign-conversion)
@@ -62,3 +68,18 @@ else()
                                  -Wsign-conversion)
 endif()
 
+include(CTest)
+
+if(BUILD_TESTING)
+  add_executable(self_check tests/self_check.cc)
+  target_link_libraries(self_check PRIVATE ccp_core glaze::glaze)
+  set_target_properties(self_check PROPERTIES CXX_EXTENSIONS OFF)
+  if(MSVC)
+    target_compile_options(self_check PRIVATE /W4 /permissive-
+                                              /Zc:__cplusplus)
+  else()
+    target_compile_options(self_check PRIVATE -Wall -Wextra -Wpedantic
+                                              -Wconversion -Wsign-conversion)
+  endif()
+  add_test(NAME self_check COMMAND self_check)
+endif()
