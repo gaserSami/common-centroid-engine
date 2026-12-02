@@ -49,9 +49,17 @@ int main(int argc, char** argv) {
     }
 
     *output << std::move(rendered_output).str();
+    output->flush();
     if (!*output) {
       std::cerr << "failed to write output\n";
       return 1;
+    }
+    if (output_file.is_open()) {
+      output_file.close();
+      if (!output_file) {
+        std::cerr << "failed to close output file\n";
+        return 1;
+      }
     }
     return 0;
   } catch (const std::exception& error) {
