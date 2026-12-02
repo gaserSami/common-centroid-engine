@@ -1,6 +1,8 @@
+#include <cstddef>
 #include <exception>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -15,8 +17,12 @@ int main(int argc, char** argv) {
 
     std::string input_path;
     std::string output_path;
+    std::size_t max_cells = std::numeric_limits<std::size_t>::max();
+    std::size_t max_input_bytes = std::numeric_limits<std::size_t>::max();
     cli.add_option("-i,--input", input_path, "Input file");
     cli.add_option("-o,--output", output_path, "Output file");
+    cli.add_option("--max-cells", max_cells, "Maximum cells per document");
+    cli.add_option("--max-input-bytes", max_input_bytes, "Maximum input bytes");
     CLI11_PARSE(cli, argc, argv);
 
     std::ifstream input_file;
@@ -31,7 +37,8 @@ int main(int argc, char** argv) {
     }
 
     std::ostringstream rendered_output;
-    auto result = common_centroid_placement::Run(*input, rendered_output);
+    auto result = common_centroid_placement::Run(*input, rendered_output,
+                                                 max_cells, max_input_bytes);
     if (!result) {
       std::cerr << result.error() << '\n';
       return 1;

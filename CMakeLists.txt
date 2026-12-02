@@ -78,6 +78,12 @@ if(BUILD_TESTING)
                                               -Wconversion -Wsign-conversion)
   endif()
   add_test(NAME self_check COMMAND self_check)
+  add_test(NAME cell_limit COMMAND common_centroid_placement
+           -i ${PROJECT_SOURCE_DIR}/samples/example-input.txt --max-cells 8)
+  set_tests_properties(cell_limit PROPERTIES WILL_FAIL TRUE)
+  add_test(NAME input_limit COMMAND common_centroid_placement
+           -i ${PROJECT_SOURCE_DIR}/samples/example-input.txt --max-input-bytes 10)
+  set_tests_properties(input_limit PROPERTIES WILL_FAIL TRUE)
   if(UNIX AND EXISTS "/dev/full")
     add_test(NAME output_failure COMMAND common_centroid_placement
              -i ${PROJECT_SOURCE_DIR}/samples/example-input.txt -o /dev/full)

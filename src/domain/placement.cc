@@ -44,7 +44,8 @@ std::string CaseError(const Case& input_case, std::string_view message) {
   return std::format("case {}: {}", input_case.number, message);
 }
 
-std::expected<PreparedCase, std::string> PrepareCase(const Case& input_case) {
+std::expected<PreparedCase, std::string> PrepareCase(const Case& input_case,
+                                                     std::size_t max_cells) {
   if (input_case.row_count == 0) {
     return std::unexpected(CaseError(input_case, "row count must be positive"));
   }
@@ -96,7 +97,7 @@ std::expected<PreparedCase, std::string> PrepareCase(const Case& input_case) {
     return std::unexpected(
         CaseError(input_case, "grid distance is out of range"));
   }
-  if (cell_count > kMaxCells) {
+  if (cell_count > max_cells) {
     return std::unexpected(CaseError(input_case, "grid exceeds cell limit"));
   }
   if (cell_count > std::vector<Symbol>{}.max_size()) {
@@ -209,8 +210,9 @@ std::vector<Symbol> Place(const PreparedCase& prepared_case) {
 
 }  // namespace
 
-std::expected<CaseResult, std::string> Solve(const Case& input_case) {
-  auto prepared_case = PrepareCase(input_case);
+std::expected<CaseResult, std::string> Solve(const Case& input_case,
+                                             std::size_t max_cells) {
+  auto prepared_case = PrepareCase(input_case, max_cells);
   if (!prepared_case) {
     return std::unexpected(std::move(prepared_case.error()));
   }

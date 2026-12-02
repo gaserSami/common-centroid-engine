@@ -3,17 +3,16 @@
 
 #include <cstddef>
 #include <expected>
+#include <limits>
 #include <string>
 
 #include "common_centroid_placement/domain/model.h"
 
 namespace common_centroid_placement {
 
-inline constexpr std::size_t kMaxCells = 1'000'000;
-inline constexpr std::size_t kMaxDetailedCells = 100'000;
-
 [[nodiscard]] std::expected<CaseResult, std::string> Solve(
-    const Case& input_case);
+    const Case& input_case,
+    std::size_t max_cells = std::numeric_limits<std::size_t>::max());
 
 }  // namespace common_centroid_placement
 

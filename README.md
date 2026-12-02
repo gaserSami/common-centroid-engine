@@ -1,10 +1,10 @@
 # Common Centroid Engine
 
-A C++23 command-line tool that places symbolic devices in a rectangular grid so every cell matches its 180°-rotated counterpart. It writes compact or per-cell detailed CSV, JSON, or XML. Device dimensions and finger counts are carried as metadata; they do not affect placement. The original engine was developed in September 2026.
+A C++23 CLI for geometric common-centroid placement in analog IC layouts. It arranges symbolic devices in a rectangular grid with 180° rotational symmetry, then writes CSV, JSON, or XML. Physical dimensions and finger counts are output metadata; they do not change placement. Original development: **September 2026**.
 
 ## Build and run
 
-Requires CMake 3.24+, Git, network access for the first dependency fetch, and a C++23 compiler with `<format>` support. The pinned dependency revisions are listed in [DEPENDENCIES.md](DEPENDENCIES.md).
+Requires CMake 3.24+, Git, and a C++23 compiler with `<format>`. CMake fetches the exact dependency commits listed in [DEPENDENCIES.md](DEPENDENCIES.md).
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -13,36 +13,25 @@ ctest --test-dir build --output-on-failure
 ./build/common_centroid_placement -i samples/example-input.txt
 ```
 
-On Windows, run the executable in `build/Release` with `--config Release`. Input defaults to stdin; output defaults to stdout. Use `-i FILE` and `-o FILE` to select paths. A failed output write returns a nonzero exit status.
+Input and output default to stdin and stdout; `-i` and `-o` select files. `--max-cells N` limits total output cells across a document, and `--max-input-bytes N` limits input size. Both are optional and unlimited by default. Set them to match the memory budget of the chosen output format.
 
-## Input
+[Example input](samples/example-input.txt) and [output](samples/example-output.json) show two cases. A document sets `#OUTPUT_FORMAT=CSV|JSON|XML` and `#INCLUDE_DETAILS=true|false`, then lists cases with `#CASE`, `#ROWS`, `#DEVICES`, device rows (`symbol,name,type,count,width,length,fingers`), `#DUMMIES`, and one dummy row (`symbol,name,dummyType`). Symbols must be distinct printable ASCII characters, excluding `#`, comma, and semicolon. Counts, rows, and fingers are positive 32-bit integers; dimensions are finite positive doubles. Device counts must permit mirrored placement.
 
-See the independent [two-case input](samples/example-input.txt) and its [JSON output](samples/example-output.json). A document starts with `#OUTPUT_FORMAT=CSV|JSON|XML` and `#INCLUDE_DETAILS=true|false`, followed by one or more cases. Each case has `#CASE=<positive integer>`, `#ROWS=<positive integer>`, `#DEVICES`, one or more rows of `symbol,name,type,count,width,length,fingers`, `#DUMMIES`, and exactly one row of `symbol,name,dummyType`. Blank lines and non-directive `#` comment lines are allowed. A symbol is one printable ASCII character other than `#`, comma, or semicolon, unique within its case. Names and types are nonempty fields without commas, semicolons, or control characters. Fields are not CSV-quoted.
+## Algorithm and architecture
 
-Integers are positive signed 32-bit decimal values (an optional leading `+` is accepted). Dimensions must be finite, positive, and representable as `double`. The parser rejects numeric overflow and underflow. Case numbers are labels and need not be consecutive.
+For each case, the domain chooses the fewest columns that can hold all devices while allowing rotational symmetry. It groups cells into mirrored pairs and ranks them by squared distance from the center. Real symbols are placed from the center outward in lexical order, with dummy cells outside; an odd-count symbol takes the center cell. Distance ties use row-major order.
 
-## Placement and implementation
+The solver **does not globally sort grid coordinates**. For each symbol, it binary-searches a distance threshold and counts pairs inside a radius by scanning the shorter grid dimension. For `G = rows × columns`, `D` symbols, and `U = (rows−1)² + (columns−1)²`, placement takes approximately `O(D × (G + min(rows, columns) × log U))` time and `O(G)` grid space. It rejects distance arithmetic overflow.
 
-The domain calculates the narrowest grid with the requested row count and enough columns for all real devices, adding one column when needed for an odd-cell center. It rejects counts that cannot be assigned to rotated pairs. Real symbols are ranked lexicographically; the dummy fills the outer region. Each mirrored pair is ranked by squared distance from the center. A binary search counts pairs inside a radius without sorting all cells; equal-distance pairs are selected in row-major order. The one odd-count symbol, if present, occupies the center.
+`input` parses and validates, `domain` places, `application` maps and runs cases, and `output` serializes. The program buffers the full result and rendered output, so large detailed grids can need much more memory than the raw grid. It ensures geometric symmetry, not electrical matching or process-rule compliance.
 
-`input` parses and validates the grammar, `domain` places symbols, `application` maps data and runs cases, and `output` serializes the grids. CLI11 parses options, cpp-peglib parses input, Glaze writes CSV/JSON, and pugixml writes XML.
+## Reproducible benchmark
 
-For `G = rows × columns`, `D` device symbols, and `U = (rows−1)² + (columns−1)²`, placement time is approximately `O(D × (G + min(rows, columns) × log U))`; its raw grid needs `O(G + D)` space. Serialization expands each cell into strings or metadata objects and buffers the full document, so actual memory use is substantially higher.
+Run `scripts/benchmark.sh ./build/common_centroid_placement 25000000` on Linux. The script generates a one-row, one-device compact CSV case and sends output to `/dev/null`; internal rendering still occurs. On an Intel Core i5-12400F with GCC 13.3.0 Release, three runs gave:
 
-## Benchmarks
+| Cells | Times | Median | Highest peak RSS |
+|---:|---|---:|---:|
+| 1,000,000 | 0.05, 0.04, 0.05 s | 0.05 s | 73,032 KiB |
+| 25,000,000 | 1.56, 1.43, 1.27 s | **1.43 s** | **1,731,260 KiB** |
 
-Measured on Linux x86-64, Intel Core i5-12400F, GCC 13.3.0, Release build. Each entry is the median of three runs with output directed to `/dev/null`; peak resident memory is the largest of those runs. The program still constructs its output in memory.
-
-| Format | Details | Grid | Cells | Median time | Peak RSS |
-|---|---:|---:|---:|---:|---:|
-| CSV | no | 1 × 1,000,000 | 1,000,000 | 0.06 s | 73,028 KiB |
-| CSV | no | 1,000 × 1,000 | 1,000,000 | 0.04 s | 72,232 KiB |
-| CSV | yes | 1 × 100,000 | 100,000 | 0.06 s | 40,320 KiB |
-| JSON | yes | 1 × 100,000 | 100,000 | 0.04 s | 63,816 KiB |
-| XML | yes | 1 × 100,000 | 100,000 | 0.08 s | 98,888 KiB |
-
-These are throughput examples, not guarantees across compilers, device counts, field lengths, or machines.
-
-## Limits
-
-Input is capped at 4 MiB; names and types at 128 bytes each. A compact document is capped at 1,000,000 cells and a detailed document at 100,000 cells. The grid-distance calculation rejects overflow. The application buffers results and final output, so very long fields and detailed XML remain memory intensive. A failed write can leave a partial output file. JSON emits one object for one case and an array for multiple cases; XML similarly adds a wrapper for multiple cases. Unknown hash-prefixed lines are treated as comments. The tool enforces geometric symmetry, counts, and basic numeric validity; it does not verify circuit matching, process rules, or electrical equivalence.
+This favorable case has one device and one row; more symbols, longer fields, and detailed output cost more. Use the resource-limit options when running with constrained memory.

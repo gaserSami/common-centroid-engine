@@ -157,10 +157,6 @@ std::expected<void, std::string> Validate(const Document& document) {
         return std::unexpected(CaseError(
             input_case.number, "device name and type must not be empty"));
       }
-      if (device.name.size() > 128 || device.type.size() > 128) {
-        return std::unexpected(CaseError(
-            input_case.number, "device fields exceed length limit"));
-      }
       const auto has_control = [](const std::string& text) {
         return std::ranges::any_of(text, [](unsigned char character) {
           return character < ' ' || character == 0x7f;
@@ -193,14 +189,14 @@ std::expected<void, std::string> Validate(const Document& document) {
 
 }  // namespace
 
-std::expected<Document, std::string> Parse(std::istream& input) {
-  constexpr std::size_t kMaxInputBytes = 4 * 1024 * 1024;
+std::expected<Document, std::string> Parse(std::istream& input,
+                                           std::size_t max_input_bytes) {
   std::string text;
   std::array<char, 4096> buffer{};
   while (input) {
     input.read(buffer.data(), static_cast<std::streamsize>(buffer.size()));
     const auto read = static_cast<std::size_t>(input.gcount());
-    if (read > kMaxInputBytes - text.size()) {
+    if (read > max_input_bytes - text.size()) {
       return std::unexpected("input exceeds size limit");
     }
     text.append(buffer.data(), read);
@@ -220,7 +216,8 @@ std::expected<Document, std::string> Parse(std::istream& input) {
   Document document;
   try {
     if (!parser.parse(text, document)) {
-      return std::unexpected(error.empty() ? "invalid input" : std::move(error));
+      return std::unexpected(error.empty() ? "invalid input"
+                                           : std::move(error));
     }
   } catch (const std::invalid_argument& error) {
     return std::unexpected(error.what());
